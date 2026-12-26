@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js
+.next/
+out/
+build/
+next-env.d.ts
+
+# Local Database & Private Digital Storage (NEVER commit paid PDFs or secrets)
+data/
+storage/private/
+storage/public/uploads/
+.env
+.env.local
+.env.*.local
+
+# Testing & Debug
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
