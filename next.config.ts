@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
     "razorpay",
     "stripe",
   ],
+  outputFileTracingIncludes: {
+    "/*": [
+      "./drizzle/**/*",
+      "./node_modules/@electric-sql/pglite/dist/**/*",
+    ],
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
@@ -23,6 +29,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
+          {
+            key: "X-Content-Options",
+            value: "nosniff",
+          },
           {
             key: "X-Content-Type-Options",
             value: "nosniff",

@@ -1,4 +1,4 @@
-import { ensureDbReady, getRawPgPool, getRawPglite } from "./index";
+import { AppDb, ensureDbReady, getRawPgPool, getRawPglite } from "./index";
 import {
   blogPosts,
   bundleItems,
@@ -517,8 +517,8 @@ const SEED_PRODUCTS: SeedProductInput[] = [
   },
 ];
 
-export async function runSeed() {
-  const db = await ensureDbReady();
+export async function runSeed(existingDb?: AppDb) {
+  const db = existingDb ?? (await ensureDbReady({ skipBootstrap: true }));
 
   // 1. Admin Account
   const adminEmail = (

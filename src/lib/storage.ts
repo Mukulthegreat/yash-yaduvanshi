@@ -6,10 +6,22 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
+import {
+  put as vercelBlobPut,
+  get as vercelBlobGet,
+  del as vercelBlobDel,
+} from "@vercel/blob";
 
 export type StorageVisibility = "private" | "public";
 
-function getStorageProvider(): "s3" | "local" {
+function isVercelBlobConfigured(): boolean {
+  return Boolean(
+    process.env.BLOB_READ_WRITE_TOKEN ||
+      (process.env.VERCEL_OIDC_TOKEN && process.env.BLOB_STORE_ID)
+  );
+}
+
+function getStorageProvider(): "s3" | "vercel-blob" | "local" {
   if (
     process.env.STORAGE_PROVIDER === "s3" &&
     process.env.S3_ACCESS_KEY_ID &&
@@ -18,10 +30,19 @@ function getStorageProvider(): "s3" | "local" {
   ) {
     return "s3";
   }
+  if (isVercelBlobConfigured()) {
+    return "vercel-blob";
+  }
   return "local";
 }
 
 function getLocalBaseDir(visibility: StorageVisibility): string {
+  if (process.env.VERCEL === "1") {
+    return path.resolve(
+      /*turbopackIgnore: true*/ "/tmp/yash-storage",
+      visibility
+    );
+  }
   const rel =
     visibility === "private"
       ? process.env.LOCAL_PRIVATE_STORAGE_DIR || "./storage/private"
@@ -87,6 +108,20 @@ export async function putObjectBytes(opts: {
     return { key, publicUrl };
   }
 
+  if (provider === "vercel-blob") {
+    const blobPath = `${opts.visibility}/${key}`;
+    await vercelBlobPut(blobPath, Buffer.from(opts.body), {
+      access: "private",
+      contentType: opts.contentType,
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
+    return {
+      key,
+      publicUrl: opts.visibility === "public" ? `/api/media/${key}` : undefined,
+    };
+  }
+
   const baseDir = getLocalBaseDir(opts.visibility);
   const targetPath = path.resolve(/*turbopackIgnore: true*/ baseDir, key);
   if (!targetPath.startsWith(baseDir + path.sep)) {
@@ -125,6 +160,18 @@ export async function getObjectBytes(opts: {
     }
   }
 
+  if (provider === "vercel-blob") {
+    const blobPath = `${opts.visibility}/${key}`;
+    try {
+      const res = await vercelBlobGet(blobPath, { access: "private" });
+      if (!res || res.statusCode !== 200 || !res.stream) return null;
+      const arrayBuf = await new Response(res.stream).arrayBuffer();
+      return Buffer.from(arrayBuf);
+    } catch {
+      return null;
+    }
+  }
+
   const baseDir = getLocalBaseDir(opts.visibility);
   const targetPath = path.resolve(/*turbopackIgnore: true*/ baseDir, key);
   if (!targetPath.startsWith(baseDir + path.sep)) {
@@ -155,6 +202,11 @@ export async function deleteObject(opts: {
     return;
   }
 
+  if (provider === "vercel-blob") {
+    await vercelBlobDel(`${opts.visibility}/${key}`);
+    return;
+  }
+
   const baseDir = getLocalBaseDir(opts.visibility);
   const targetPath = path.resolve(/*turbopackIgnore: true*/ baseDir, key);
   if (!targetPath.startsWith(baseDir + path.sep)) {
@@ -167,10 +219,12 @@ export function getStorageModeInfo() {
   const provider = getStorageProvider();
   return {
     provider,
-    isCloudPrivateStorage: provider === "s3",
+    isCloudPrivateStorage: provider === "s3" || provider === "vercel-blob",
     privatePathLabel:
       provider === "s3"
         ? `s3://${process.env.S3_BUCKET_PRIVATE}`
-        : getLocalBaseDir("private"),
+        : provider === "vercel-blob"
+          ? "Vercel Private Blob Store"
+          : getLocalBaseDir("private"),
   };
 }
